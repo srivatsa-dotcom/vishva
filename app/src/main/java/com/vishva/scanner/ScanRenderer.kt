@@ -28,12 +28,14 @@ import javax.microedition.khronos.opengles.GL10
  */
 class ScanRenderer(
     private val activity: Activity,
+    private val maxDepthMm: Int,
+    voxelMm: Int,
     private val onUpdate: (points: Int, hint: String?) -> Unit,
 ) : GLSurfaceView.Renderer {
     @Volatile var session: Session? = null; private set
     private var installRequested = false
     private var useDepth = false
-    val cloud = PointCloud()
+    val cloud = PointCloud(voxel = voxelMm / 1000f)
 
     private var cameraTex = 0
     private var bgProgram = 0
@@ -185,8 +187,7 @@ class ScanRenderer(
             val step = maxOf(1, d.width / 160)
             for (v in 0 until d.height step step) for (u in 0 until d.width step step) {
                 val mm = buf.getShort(v * plane.rowStride + u * plane.pixelStride).toInt() and 0xFFFF
-                // shortcut: fixed 0.2-3 m range suits objects and small rooms; make it a setting for large spaces.
-                if (mm < 200 || mm > 3000) continue
+                if (mm < 200 || mm > maxDepthMm) continue
                 val z = mm / 1000f
                 val x = (u + 0.5f - cx) / fx * z
                 val y = (v + 0.5f - cy) / fy * z

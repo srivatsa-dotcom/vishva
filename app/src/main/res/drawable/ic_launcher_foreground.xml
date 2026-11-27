@@ -1,7 +1,9 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <!-- Wireframe cube: a scanned 3D object -->
-    <path android:strokeColor="#FFFFFF" android:strokeWidth="3" android:strokeLineJoin="round"
-        android:pathData="M54,34 L72,44 L72,64 L54,74 L36,64 L36,44 Z M36,44 L54,54 L72,44 M54,54 L54,74" />
+    <!-- The app's constellation mark, kept inside the 66dp adaptive-icon safe zone. -->
+    <path android:strokeColor="#E8B04B" android:strokeWidth="1.5" android:strokeAlpha="0.6"
+        android:pathData="M25,62 L38,48 L50,55 L60,37 L72,45 L83,33 M50,55 L66,66 L72,45" />
+    <path android:fillColor="#E8B04B"
+        android:pathData="M25,62m-3,0a3,3 0,1 0,6 0a3,3 0,1 0,-6 0 M38,48m-3,0a3,3 0,1 0,6 0a3,3 0,1 0,-6 0 M50,55m-3,0a3,3 0,1 0,6 0a3,3 0,1 0,-6 0 M60,37m-3,0a3,3 0,1 0,6 0a3,3 0,1 0,-6 0 M72,45m-3,0a3,3 0,1 0,6 0a3,3 0,1 0,-6 0 M83,33m-3,0a3,3 0,1 0,6 0a3,3 0,1 0,-6 0 M66,66m-3,0a3,3 0,1 0,6 0a3,3 0,1 0,-6 0" />
 </vector>

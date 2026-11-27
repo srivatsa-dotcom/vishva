@@ -31,6 +31,7 @@ class PointCloudTest {
         val bytes = ByteArrayOutputStream().also(c::writePly).toByteArray()
         val r = PointCloud.readPly(ByteArrayInputStream(bytes))
         assertEquals(c.size, r.size)
+        assertEquals(c.size, PointCloud.readHeader(ByteArrayInputStream(bytes)))
         assertEquals(99.99f, r.xyz[3 * 9999], 1e-4f)
         assertEquals(-199.98f, r.xyz[3 * 9999 + 1], 1e-4f)
         assertEquals(0x80, r.rgb[0].toInt() and 0xFF)

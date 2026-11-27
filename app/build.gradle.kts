@@ -30,6 +30,11 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     buildFeatures { compose = true }
+    testOptions.unitTests {
+        isIncludeAndroidResources = true
+        // ScreenshotTest writes PNGs of every screen to app/build/screenshots for review.
+        all { it.systemProperty("roborazzi.test.record", "true") }
+    }
 }
 
 kotlin { compilerOptions { jvmTarget.set(JvmTarget.JVM_17) } }
@@ -40,4 +45,8 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.12.4")
     implementation("com.google.ar:core:1.56.0")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.16.1")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi:1.77.0")
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 }

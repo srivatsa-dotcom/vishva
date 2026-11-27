@@ -60,14 +60,7 @@ class PointCloud(private val voxel: Float = 0.005f, val maxPoints: Int = 1_000_0
         // shortcut: reads only the exact layout writePly produces; add a general PLY parser if users import other apps' files.
         fun readPly(input: InputStream): PointCloud {
             val ins = DataInputStream(BufferedInputStream(input))
-            require(readLine(ins) == "ply") { "Not a PLY file" }
-            var count = -1
-            while (true) {
-                val line = readLine(ins)
-                if (line.startsWith("element vertex ")) count = line.substringAfterLast(' ').toInt()
-                if (line == "end_header") break
-            }
-            require(count >= 0) { "PLY file has no vertices" }
+            val count = readHeader(ins)
             val cloud = PointCloud(maxPoints = count)
             val rec = ByteArray(15)
             val bb = ByteBuffer.wrap(rec).order(ByteOrder.LITTLE_ENDIAN)
@@ -79,6 +72,19 @@ class PointCloud(private val voxel: Float = 0.005f, val maxPoints: Int = 1_000_0
                 )
             }
             return cloud
+        }
+
+        /** Reads the PLY header and returns the number of points; leaves [ins] at the first point. */
+        fun readHeader(ins: InputStream): Int {
+            require(readLine(ins) == "ply") { "Not a PLY file" }
+            var count = -1
+            while (true) {
+                val line = readLine(ins)
+                if (line.startsWith("element vertex ")) count = line.substringAfterLast(' ').toInt()
+                if (line == "end_header") break
+            }
+            require(count >= 0) { "PLY file has no vertices" }
+            return count
         }
 
         private fun readLine(ins: InputStream): String {

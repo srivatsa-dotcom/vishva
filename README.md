@@ -13,7 +13,9 @@ Stack: Kotlin, Jetpack Compose, ARCore (motion tracking + Depth API) and OpenGL 
 | `ScanRenderer.kt` | Shows the camera feed. About 4 times a second it reads ARCore's depth image, places each depth pixel in world space using the camera pose, takes its colour from the camera image and adds it to the cloud. Phones without the Depth API fall back to ARCore's feature points, which gives sparse scans. |
 | `PointCloud.kt` | Stores the points, keeping at most one per 5 mm cube (up to 1M points). Reads and writes binary PLY. |
 | `CloudViewer.kt` | Orbit viewer: drag to rotate, pinch to zoom. |
-| `MainActivity.kt` | Three screens: gallery, scan and viewer. Also handles export through the share sheet. |
+| `MainActivity.kt` | Welcome (first launch), gallery, scan and viewer screens. Also handles export through the share sheet. |
+| `Settings.kt` | Settings: scan range, detail level, storage (delete all) and about/privacy. Saved in SharedPreferences. |
+| `Theme.kt` | Night-sky look inspired by Vishvamitra's second heaven for Trishanku: colours, serif type, star field, constellation mark. |
 
 ## Run it
 
@@ -27,6 +29,8 @@ Stack: Kotlin, Jetpack Compose, ARCore (motion tracking + Depth API) and OpenGL 
 ```bash
 ./gradlew testDebugUnitTest
 ```
+
+The unit tests also render every screen to `app/build/screenshots/*.png`, so you can review the UI without a phone.
 
 ## Before publishing
 

@@ -62,7 +62,7 @@ class CloudViewer(context: Context, private val file: File, private val onError:
     }
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
-        glClearColor(0.07f, 0.07f, 0.09f, 1f)
+        glClearColor(Night.red, Night.green, Night.blue, 1f)
         glEnable(GL_DEPTH_TEST)
         val c = cloud ?: try {
             file.inputStream().use(PointCloud::readPly).also { cloud = it; fitCamera(it) }

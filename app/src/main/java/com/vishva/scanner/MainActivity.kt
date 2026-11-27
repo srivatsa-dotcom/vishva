@@ -4,20 +4,22 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color.TRANSPARENT
 import android.opengl.GLSurfaceView
 import android.os.Bundle
 import android.text.format.DateUtils
 import android.text.format.Formatter
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -39,18 +41,16 @@ import java.io.File
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
-        setContent {
-            MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
-                VishvaApp()
-            }
-        }
+        enableEdgeToEdge(SystemBarStyle.dark(TRANSPARENT), SystemBarStyle.dark(TRANSPARENT))
+        setContent { VishvaTheme { VishvaApp() } }
     }
 }
 
 private sealed interface Screen {
+    data object Welcome : Screen
     data object Gallery : Screen
     data object Scan : Screen
+    data object Settings : Screen
     data class View(val file: File) : Screen
 }
 
@@ -58,17 +58,29 @@ private sealed interface Screen {
 private fun VishvaApp() {
     val context = LocalContext.current
     val dir = remember { File(context.filesDir, "scans").apply { mkdirs() } }
-    var screen by remember { mutableStateOf<Screen>(Screen.Gallery) }
-    BackHandler(screen != Screen.Gallery) { screen = Screen.Gallery }
-    when (val s = screen) {
-        Screen.Gallery -> GalleryScreen(dir, onScan = { screen = Screen.Scan }, onOpen = { screen = Screen.View(it) })
-        Screen.Scan -> ScanScreen(dir, onDone = { f -> screen = if (f != null) Screen.View(f) else Screen.Gallery })
-        is Screen.View -> ViewerScreen(s.file, onBack = { screen = Screen.Gallery })
+    val prefs = remember { Prefs(context) }
+    var screen by remember { mutableStateOf(if (prefs.welcomed) Screen.Gallery else Screen.Welcome) }
+    BackHandler(screen != Screen.Gallery && screen != Screen.Welcome) { screen = Screen.Gallery }
+    Box(Modifier.fillMaxSize().background(Night)) {
+        when (val s = screen) {
+            Screen.Welcome -> WelcomeScreen(onContinue = { prefs.welcomed = true; screen = Screen.Gallery })
+            Screen.Gallery -> GalleryScreen(
+                dir,
+                onScan = { screen = Screen.Scan },
+                onOpen = { screen = Screen.View(it) },
+                onSettings = { screen = Screen.Settings },
+            )
+            Screen.Scan -> ScanScreen(dir, prefs, onDone = { f -> screen = if (f != null) Screen.View(f) else Screen.Gallery })
+            Screen.Settings -> SettingsScreen(dir, onBack = { screen = Screen.Gallery })
+            is Screen.View -> ViewerScreen(s.file, onBack = { screen = Screen.Gallery })
+        }
     }
 }
 
-private fun listScans(dir: File) =
+internal fun listScans(dir: File) =
     dir.listFiles { f -> f.extension == "ply" }.orEmpty().sortedByDescending { it.lastModified() }
+
+private fun pointCount(f: File) = runCatching { f.inputStream().use(PointCloud::readHeader) }.getOrNull()
 
 private fun shareScan(context: Context, f: File) {
     val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", f)
@@ -80,7 +92,38 @@ private fun shareScan(context: Context, f: File) {
 }
 
 @Composable
-private fun GalleryScreen(dir: File, onScan: () -> Unit, onOpen: (File) -> Unit) {
+internal fun WelcomeScreen(onContinue: () -> Unit) {
+    Box(Modifier.fillMaxSize()) {
+        StarField(Modifier.fillMaxSize())
+        Column(
+            Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 24.dp, vertical = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(24.dp),
+        ) {
+            Spacer(Modifier.weight(1f))
+            Constellation(Modifier.fillMaxWidth().height(140.dp))
+            Text("Vishva", style = MaterialTheme.typography.displayMedium, color = MaterialTheme.colorScheme.primary)
+            Text(
+                "Sage Vishvamitra once built a second heaven for King Trishanku, with its own stars, planets and constellations.",
+                style = MaterialTheme.typography.titleLarge,
+            )
+            Text(
+                "Vishva lets you do the same for the world around you. Walk around an object or a room and it becomes a 3D world of points you can turn, explore and export.",
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                "Everything stays on this phone. No account, no internet.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.weight(1f))
+            Button(onClick = onContinue, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text("Get started") }
+        }
+    }
+}
+
+@Composable
+internal fun GalleryScreen(dir: File, onScan: () -> Unit, onOpen: (File) -> Unit, onSettings: () -> Unit) {
     val context = LocalContext.current
     var scans by remember { mutableStateOf(listScans(dir)) }
     var toDelete by remember { mutableStateOf<File?>(null) }
@@ -90,37 +133,57 @@ private fun GalleryScreen(dir: File, onScan: () -> Unit, onOpen: (File) -> Unit)
     }
 
     Scaffold(
+        containerColor = Night,
         floatingActionButton = {
-            ExtendedFloatingActionButton(onClick = {
-                if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) onScan()
-                else askCamera.launch(Manifest.permission.CAMERA)
-            }) { Text("New scan") }
-        }
+            ExtendedFloatingActionButton(
+                onClick = {
+                    if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) onScan()
+                    else askCamera.launch(Manifest.permission.CAMERA)
+                },
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+            ) { Text("New scan") }
+        },
     ) { pad ->
-        Column(Modifier.padding(pad).fillMaxSize()) {
-            Text("Vishva", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(16.dp))
-            if (scans.isEmpty()) {
-                Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
-                    Text(
-                        "No scans yet.\nTap New scan, then walk slowly around an object.",
-                        textAlign = TextAlign.Center,
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
+        Box(Modifier.fillMaxSize()) {
+            StarField(Modifier.fillMaxSize(), count = 70)
+            Column(Modifier.padding(pad).fillMaxSize()) {
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Vishva", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
+                    TextButton(onClick = onSettings) { Text("Settings") }
                 }
-            } else {
-                LazyColumn(contentPadding = PaddingValues(bottom = 88.dp)) {
-                    items(scans, key = { it.name }) { f ->
-                        ListItem(
-                            headlineContent = { Text(DateUtils.formatDateTime(context, f.lastModified(), DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME)) },
-                            supportingContent = { Text(Formatter.formatShortFileSize(context, f.length())) },
-                            trailingContent = {
-                                Row {
-                                    TextButton(onClick = { shareScan(context, f) }) { Text("Export") }
-                                    TextButton(onClick = { toDelete = f }) { Text("Delete") }
-                                }
-                            },
-                            modifier = Modifier.clickable(onClickLabel = "Open scan") { onOpen(f) },
+                if (scans.isEmpty()) {
+                    Column(
+                        Modifier.fillMaxSize().padding(32.dp),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Constellation(Modifier.size(200.dp, 110.dp))
+                        Spacer(Modifier.height(24.dp))
+                        Text("No worlds yet", style = MaterialTheme.typography.headlineSmall)
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "Tap New scan, then walk slowly around an object or a room.",
+                            textAlign = TextAlign.Center,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                    }
+                } else {
+                    Text(
+                        "${scans.size} ${if (scans.size == 1) "world" else "worlds"}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                    )
+                    LazyColumn(
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        items(scans, key = { it.name }) { f -> ScanCard(f, onOpen = { onOpen(f) }, onExport = { shareScan(context, f) }, onDelete = { toDelete = f }) }
                     }
                 }
             }
@@ -133,10 +196,43 @@ private fun GalleryScreen(dir: File, onScan: () -> Unit, onOpen: (File) -> Unit)
             title = { Text("Delete this scan?") },
             text = { Text("It will be removed from this phone. Exported copies are not affected.") },
             confirmButton = {
-                TextButton(onClick = { f.delete(); scans = listScans(dir); toDelete = null }) { Text("Delete scan") }
+                TextButton(onClick = { f.delete(); scans = listScans(dir); toDelete = null }) {
+                    Text("Delete scan", color = MaterialTheme.colorScheme.error)
+                }
             },
             dismissButton = { TextButton(onClick = { toDelete = null }) { Text("Keep") } },
         )
+    }
+}
+
+@Composable
+private fun ScanCard(f: File, onOpen: () -> Unit, onExport: () -> Unit, onDelete: () -> Unit) {
+    val context = LocalContext.current
+    val points = remember(f) { pointCount(f) }
+    Surface(
+        onClick = onOpen,
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        contentColor = Starlight,
+        shape = MaterialTheme.shapes.large,
+        border = BorderStroke(1.dp, Line),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 16.dp, bottom = 4.dp)) {
+            Text(
+                DateUtils.formatDateTime(context, f.lastModified(), DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME),
+                style = MaterialTheme.typography.titleLarge,
+            )
+            Text(
+                listOfNotNull(points?.let { "%,d points".format(it) }, Formatter.formatShortFileSize(context, f.length())).joinToString(" · "),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = onExport) { Text("Export") }
+                TextButton(onClick = onDelete, colors = ButtonDefaults.textButtonColors(contentColor = Dusk)) { Text("Delete") }
+            }
+        }
     }
 }
 
@@ -159,13 +255,13 @@ private fun OnLifecycle(onResume: () -> Unit, onPause: () -> Unit, onDispose: ()
 }
 
 @Composable
-private fun ScanScreen(dir: File, onDone: (File?) -> Unit) {
+private fun ScanScreen(dir: File, prefs: Prefs, onDone: (File?) -> Unit) {
     val activity = LocalActivity.current!!
     var points by remember { mutableIntStateOf(0) }
     var hint by remember { mutableStateOf<String?>("Starting camera…") }
     var saving by remember { mutableStateOf(false) }
     val renderer = remember {
-        ScanRenderer(activity) { n, h -> activity.runOnUiThread { points = n; hint = h } }
+        ScanRenderer(activity, prefs.rangeMm, prefs.detailMm) { n, h -> activity.runOnUiThread { points = n; hint = h } }
     }
     val glView = remember {
         GLSurfaceView(activity).apply {
@@ -183,29 +279,45 @@ private fun ScanScreen(dir: File, onDone: (File?) -> Unit) {
 
     Box(Modifier.fillMaxSize()) {
         AndroidView({ glView }, Modifier.fillMaxSize())
-        Surface(
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
-            shape = MaterialTheme.shapes.large,
-            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp).fillMaxWidth(),
-        ) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("${"%,d".format(points)} points", style = MaterialTheme.typography.titleMedium)
-                Text(hint ?: "Walk slowly around the object, keeping it in view")
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedButton(onClick = { onDone(null) }, enabled = !saving) { Text("Discard") }
-                    Button(
-                        onClick = {
-                            saving = true
-                            glView.queueEvent {
-                                val f = runCatching { renderer.save(dir) }
-                                glView.post {
-                                    f.exceptionOrNull()?.let { Toast.makeText(activity, "Couldn't save scan: ${it.message}", Toast.LENGTH_LONG).show() }
-                                    onDone(f.getOrNull())
-                                }
-                            }
-                        },
-                        enabled = points > 0 && !saving,
-                    ) { Text(if (saving) "Saving…" else "Finish scan") }
+        ScanPanel(
+            points = points,
+            hint = hint,
+            saving = saving,
+            onDiscard = { onDone(null) },
+            onFinish = {
+                saving = true
+                glView.queueEvent {
+                    val f = runCatching { renderer.save(dir) }
+                    glView.post {
+                        f.exceptionOrNull()?.let { Toast.makeText(activity, "Couldn't save scan: ${it.message}", Toast.LENGTH_LONG).show() }
+                        onDone(f.getOrNull())
+                    }
+                }
+            },
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
+    }
+}
+
+@Composable
+internal fun ScanPanel(points: Int, hint: String?, saving: Boolean, onDiscard: () -> Unit, onFinish: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(
+        color = NightRaised.copy(alpha = 0.92f),
+        contentColor = Starlight,
+        shape = MaterialTheme.shapes.extraLarge,
+        border = BorderStroke(1.dp, Line),
+        modifier = modifier.navigationBarsPadding().padding(16.dp).fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text("%,d".format(points), style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
+                Text(" points", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 4.dp))
+            }
+            Text(hint ?: "Walk slowly around the object, keeping it in view", style = MaterialTheme.typography.bodyMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedButton(onClick = onDiscard, enabled = !saving, modifier = Modifier.weight(1f)) { Text("Discard") }
+                Button(onClick = onFinish, enabled = points > 0 && !saving, modifier = Modifier.weight(1f)) {
+                    Text(if (saving) "Saving…" else "Finish scan")
                 }
             }
         }
@@ -218,15 +330,22 @@ private fun ViewerScreen(file: File, onBack: () -> Unit) {
     val viewer = remember(file) {
         CloudViewer(context, file) { msg -> Toast.makeText(context, msg, Toast.LENGTH_LONG).show(); onBack() }
     }
+    val points = remember(file) { pointCount(file) }
     OnLifecycle(onResume = viewer::onResume, onPause = viewer::onPause)
     Box(Modifier.fillMaxSize()) {
         AndroidView({ viewer }, Modifier.fillMaxSize())
         Row(
-            Modifier.statusBarsPadding().padding(8.dp).fillMaxWidth(),
+            Modifier.statusBarsPadding().padding(12.dp).fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             FilledTonalButton(onClick = onBack) { Text("Back") }
-            FilledTonalButton(onClick = { shareScan(context, file) }) { Text("Export PLY") }
+            Button(onClick = { shareScan(context, file) }) { Text("Export PLY") }
         }
+        Text(
+            listOfNotNull(points?.let { "%,d points".format(it) }, "Drag to rotate · Pinch to zoom").joinToString("  ·  "),
+            style = MaterialTheme.typography.bodySmall,
+            color = Dusk,
+            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp),
+        )
     }
 }
