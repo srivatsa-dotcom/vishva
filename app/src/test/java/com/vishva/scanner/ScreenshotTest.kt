@@ -9,6 +9,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.performClick
+import com.github.takahirom.roborazzi.captureScreenRoboImage
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Rule
@@ -44,6 +48,24 @@ class ScreenshotTest {
     @Test fun galleryEmpty() = shot("2-gallery-empty") { GalleryScreen(scanDir(0), {}, {}, {}) }
     @Test fun gallery() = shot("3-gallery") { GalleryScreen(scanDir(3), {}, {}, {}) }
     @Test fun settings() = shot("4-settings") { SettingsScreen(scanDir(3)) {} }
+    /** Taps through the real app like a user, saving one frame per step (dialogs included). */
+    @Test fun walkthrough() {
+        scanDir(3)
+        compose.setContent { VishvaTheme { VishvaApp() } }
+        var n = 0
+        fun frame() { compose.waitForIdle(); captureScreenRoboImage("build/screenshots/walk/${n++}.png") }
+        fun tap(text: String) { compose.onNodeWithText(text).performClick(); frame() }
+        frame() // welcome
+        tap("Get started")
+        tap("Settings")
+        tap("Balanced")
+        tap("Delete all scans")
+        tap("Keep them")
+        tap("Back")
+        compose.onAllNodesWithText("Delete")[0].performClick(); frame()
+        tap("Delete scan")
+    }
+
     @Test fun scanPanel() = shot("5-scan-panel") {
         // Grey stands in for the live camera feed.
         Box(Modifier.fillMaxSize().background(Color(0xFF5A5A55))) {

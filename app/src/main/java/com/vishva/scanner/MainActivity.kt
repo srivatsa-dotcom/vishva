@@ -55,7 +55,7 @@ private sealed interface Screen {
 }
 
 @Composable
-private fun VishvaApp() {
+internal fun VishvaApp() {
     val context = LocalContext.current
     val dir = remember { File(context.filesDir, "scans").apply { mkdirs() } }
     val prefs = remember { Prefs(context) }
